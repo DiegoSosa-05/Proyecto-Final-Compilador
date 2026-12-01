@@ -25,6 +25,7 @@ public final class DerivationTreeFormatter {
     private DerivationTreeFormatter() { }
 
     public static String format(AstNode root) {
+        // Convierte el AST en una vista con nombres de producciones gramaticales.
         if (root == null) {
             return "No se pudo construir el árbol de derivación porque el código tiene errores estructurales.\n"
                     + "Corrige primero los errores de sintaxis y vuelve a analizar.";
@@ -77,6 +78,7 @@ public final class DerivationTreeFormatter {
     }
 
     private static Node sentencia(AstNode statement) {
+        // Cada kind del AST se traduce a la producción correspondiente de la gramática.
         switch (statement.getKind()) {
             case "Declaration": return declaracion(statement);
             case "DeclarationGroup": return declaracionGrupo(statement);

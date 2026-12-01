@@ -2,6 +2,7 @@ package proyectoFinal.model;
 
 /** Diagnóstico común para que lexer, parser y analizador semántico reporten igual. */
 public final class Diagnostic {
+    // El mismo formato transporta errores de lexer, parser y semántica hasta la UI.
     public enum Category { LEXICO, SINTACTICO, SEMANTICO }
 
     private final Category category;

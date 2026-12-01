@@ -11,7 +11,9 @@ import proyectoFinal.parser.AstNode;
 
 /** Verifica nombres, ámbitos y tipos sobre el árbol construido por el parser. */
 public final class SemanticAnalyzer {
+    // Mantener centralizada esta lista facilita ampliar los tipos numéricos admitidos.
     private static final List<String> NUMERIC_TYPES = Arrays.asList("int", "float", "double");
+    // symbols es la salida visible; scopes controla qué nombres están disponibles en cada bloque.
     private final List<SymbolEntry> symbols = new ArrayList<>();
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final List<Scope> scopes = new ArrayList<>();
@@ -20,6 +22,8 @@ public final class SemanticAnalyzer {
     private boolean scannerImported;
 
     public SemanticResult analyze(AstNode root) {
+        // Primero detecta imports relevantes; luego recorre el AST y finalmente empaqueta
+        // símbolos y diagnósticos para que la interfaz los presente.
         if (root != null) {
             for (AstNode child : root.getChildren()) {
                 if ("Import".equals(child.getKind())
@@ -48,6 +52,8 @@ public final class SemanticAnalyzer {
     }
 
     private void visitBlock(AstNode block, String name) {
+        // Cada bloque abre un ámbito hijo. Al salir se elimina de la pila de ámbitos,
+        // haciendo que las variables locales dejen de estar disponibles.
         Scope parent = currentScope();
         String fullName = parent == null ? name : parent.name + "/" + name;
         Scope scope = new Scope(fullName, parent);
@@ -57,6 +63,7 @@ public final class SemanticAnalyzer {
     }
 
     private void analyzeStatement(AstNode node) {
+        // Despacha por tipo de nodo creado por Parser para aplicar sus reglas semánticas.
         switch (node.getKind()) {
             case "Declaration": analyzeDeclaration(node); break;
             case "Switch": analyzeSwitch(node); break;
@@ -80,6 +87,8 @@ public final class SemanticAnalyzer {
     }
 
     private void analyzeDeclaration(AstNode declaration) {
+        // La declaración valida duplicados e inicializador antes de registrar el símbolo.
+        // Se conserva el símbolo aun si el inicializador es inválido para evitar errores en cascada.
         String[] parts = declaration.getValue().split(" ", 2);
         String type = parts[0];
         String name = parts.length > 1 ? parts[1] : "";
@@ -118,6 +127,7 @@ public final class SemanticAnalyzer {
     }
 
     private void analyzeAssignment(AstNode assignment) {
+        // Una asignación requiere variable declarada y valor compatible con el tipo destino.
         if (assignment.getChildren().isEmpty()) return;
         String name = assignment.getValue();
         Value value = evaluate(assignment.getChildren().get(0));
@@ -158,6 +168,8 @@ public final class SemanticAnalyzer {
 
     /** El inicializador del for vive en un ámbito que termina al salir del ciclo. */
     private void analyzeFor(AstNode node) {
+        // El índice de control vive solo durante el for; se revisan inicio, condición,
+        // cuerpo y actualización dentro de ese ámbito temporal.
         if (node.getChildren().size() < 4) return;
         Scope parent = currentScope();
         scopes.add(new Scope(parent == null ? "for" : parent.name + "/for", parent));
@@ -260,6 +272,8 @@ public final class SemanticAnalyzer {
     }
 
     private Value evaluate(AstNode expression) {
+        // Evalúa recursivamente una expresión y devuelve tipo, validez y, si es posible,
+        // su valor constante. Los casos concretos delegan en funciones especializadas.
         switch (expression.getKind()) {
             case "Literal": return literal(expression);
             case "Identifier": return identifier(expression);
@@ -394,6 +408,7 @@ public final class SemanticAnalyzer {
     }
 
     private Value evaluateBinary(AstNode node) {
+        // Primero determina los tipos de ambos operandos; luego aplica la regla del operador.
         if (node.getChildren().size() < 2) return Value.invalid();
         Value left = evaluate(node.getChildren().get(0));
         Value right = evaluate(node.getChildren().get(1));
@@ -467,6 +482,7 @@ public final class SemanticAnalyzer {
     }
 
     private void declare(Scope scope, String name, String type, String value) {
+        // Asigna direcciones didácticas consecutivas con paso fijo; no modela la memoria real de Java.
         String address = "M" + nextAddress;
         nextAddress += 4; // Celda didáctica fija de 4 bytes, no dirección real de la JVM.
         SymbolEntry entry = new SymbolEntry(name, type, value, scope.name, address);
@@ -475,6 +491,7 @@ public final class SemanticAnalyzer {
     }
 
     private SymbolEntry resolve(String name) {
+        // Busca desde el ámbito más interno hacia afuera para respetar variables locales/sombra.
         for (int i = scopes.size() - 1; i >= 0; i--) {
             SymbolEntry found = scopes.get(i).variables.get(name);
             if (found != null) return found;
@@ -534,6 +551,8 @@ public final class SemanticAnalyzer {
         private Scope(String name, Scope parent) { this.name = name; this.parent = parent; }
     }
     private static final class Value {
+        // Resultado temporal de evaluar una expresión: tipo, valor conocido, validez.
+        // known=false significa que el tipo se conoce pero el valor depende de ejecución.
         private final String type;
         private final Object value;
         private final boolean known;

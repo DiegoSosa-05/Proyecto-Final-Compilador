@@ -10,6 +10,7 @@ import proyectoFinal.model.Diagnostic.Category;
 
 /** Parser descendente recursivo para la gramática documentada del subconjunto de Java. */
 public final class Parser {
+    // El parser consume los tokens en orden; current funciona como cursor de la lista.
     private final List<Token> tokens;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private int current;
@@ -19,6 +20,8 @@ public final class Parser {
     }
 
     public ParserResult parse() {
+        // parseProgram es la regla inicial de la gramática. Los errores irrecuperables
+        // del esqueleto principal impiden producir una raíz confiable.
         AstNode root = null;
         try {
             root = parseProgram();
@@ -31,6 +34,7 @@ public final class Parser {
 
     // package e import son metadatos del archivo; se consumen antes de construir la clase.
     private AstNode parseProgram() {
+        // package/import son cabeceras opcionales y deben aparecer antes de la clase.
         List<AstNode> headers = new ArrayList<>();
         if (matchText("package")) headers.add(parseQualifiedDeclaration(previous(), "package", false));
         while (matchText("import")) headers.add(parseQualifiedDeclaration(previous(), "import", true));
@@ -96,6 +100,8 @@ public final class Parser {
     }
 
     private AstNode parseBlock() {
+        // Un bloque es una secuencia de sentencias entre llaves. Tras un error se intenta
+        // sincronizar en el siguiente límite para seguir detectando problemas posteriores.
         Token start = consumeText("{", "Se esperaba '{' para iniciar un bloque.", "Agrega '{' antes de las sentencias del bloque.");
         List<AstNode> statements = new ArrayList<>();
         while (!checkText("}") && !isAtEnd()) {
@@ -113,6 +119,7 @@ public final class Parser {
     }
 
     private AstNode parseStatement() {
+        // El primer token determina qué producción de sentencia se intenta reconocer.
         if (checkText("{")) return parseBlock();
         if (matchText("if")) return parseIf(previous());
         if (matchText("while")) return parseWhile(previous());
@@ -180,6 +187,8 @@ public final class Parser {
     }
 
     private AstNode parseDeclaration() {
+        // Reconoce tipo, una o varias variables, inicializadores opcionales y ';'.
+        // Los grupos múltiples se representan como DeclarationGroup con declaraciones hijas.
         Token type = advance();
         String typeName = type.getLexeme();
         if (matchText("[")) {
@@ -232,6 +241,8 @@ public final class Parser {
     }
 
     private AstNode parseAssignment() {
+        // Después del identificador puede venir una asignación normal o una asignación
+        // a un elemento de arreglo con la forma nombre[índice] = expresión;.
         Token name = advance();
         if (matchText("[")) {
             AstNode index = parseExpression();
@@ -291,6 +302,8 @@ public final class Parser {
 
     /** Analiza el for clásico: inicializador; condición; actualización y bloque. */
     private AstNode parseFor(Token start) {
+        // El AST del for conserva cuatro hijos en orden fijo: inicio, condición,
+        // actualización y cuerpo. Empty representa las partes opcionales omitidas.
         consumeText("(", "Se esperaba '(' después de for.", "Escribe for(inicio; condición; actualización).");
         AstNode initializer = leaf("Empty", "", start);
         if (!checkText(";")) {
@@ -335,6 +348,8 @@ public final class Parser {
         return node("Assignment", name.getLexeme(), name, parseExpression());
     }
 
+    // Niveles separados implementan precedencia: OR → AND → igualdad → relación →
+    // suma → multiplicación → unarios → primarios. Así 2 + 3 * 4 agrupa primero 3 * 4.
     private AstNode parseExpression() { return parseOr(); }
     private AstNode parseOr() { return parseBinary(this::parseAnd, "||"); }
     private AstNode parseAnd() { return parseBinary(this::parseEquality, "&&"); }
@@ -397,6 +412,8 @@ public final class Parser {
     }
 
     private void synchronizeStatement() {
+        // Recuperación sintáctica: avanza hasta ';', una llave o un inicio plausible
+        // de sentencia para no detener todo el análisis ante el primer error.
         // Avanza hasta un límite de sentencia sin consumir la llave que cierra el bloque.
         while (!isAtEnd() && !checkText("}")) {
             if (previousOrCurrentIs(";")) return;

@@ -7,6 +7,7 @@ public final class SymbolTableFormatter {
     private SymbolTableFormatter() { }
 
     public static String formatSymbols(List<SymbolEntry> symbols) {
+        // Convierte los registros semánticos en columnas legibles para una salida textual.
         StringBuilder text = new StringBuilder(String.format("%-20s %-12s %-22s %-18s%n",
                 "NOMBRE", "TIPO", "VALOR", "ÁMBITO"));
         text.append("------------------------------------------------------------------------\n");
@@ -18,6 +19,7 @@ public final class SymbolTableFormatter {
     }
 
     public static String formatAddresses(List<SymbolEntry> symbols) {
+        // Vista alternativa centrada en la dirección didáctica asignada a cada variable.
         StringBuilder text = new StringBuilder(String.format("%-14s %-20s %-12s %-18s%n",
                 "DIRECCIÓN", "NOMBRE", "TIPO", "ÁMBITO"));
         text.append("----------------------------------------------------------------\n");

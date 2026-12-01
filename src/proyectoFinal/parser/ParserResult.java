@@ -7,6 +7,7 @@ import proyectoFinal.model.Diagnostic;
 
 /** Árbol y diagnósticos sintácticos producidos en una ejecución del parser. */
 public final class ParserResult {
+    // root puede ser null si falla la estructura principal; diagnostics conserva errores recuperables.
     private final AstNode root;
     private final List<Diagnostic> diagnostics;
 

@@ -2,6 +2,7 @@ package proyectoFinal.lexer;
 
 /** Unidad léxica con lexema y posición de inicio (línea y columna, desde 1). */
 public final class Token {
+    // Un token conserva el tipo, texto original y coordenadas iniciales que el parser/UI reutilizan.
     private final TokenType type;
     private final String lexeme;
     private final int line;

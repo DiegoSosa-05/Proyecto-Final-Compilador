@@ -1,5 +1,4 @@
 package proyectoFinal.app;
-
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import proyectoFinal.ui.CompilerFrame;
@@ -9,6 +8,7 @@ public final class Main {
     private Main() { }
 
     public static void main(String[] args) {
+        // Swing requiere crear y actualizar sus componentes dentro del hilo de eventos.
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());

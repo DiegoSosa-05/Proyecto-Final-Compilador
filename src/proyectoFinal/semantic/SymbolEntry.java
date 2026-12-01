@@ -2,6 +2,8 @@ package proyectoFinal.semantic;
 
 /** Fila de la tabla de símbolos junto con su dirección didáctica simulada. */
 public final class SymbolEntry {
+    // Una instancia representa una variable registrada por el analizador semántico.
+    // La dirección es simulada; value puede cambiar conforme se analizan asignaciones.
     private final String name;
     private final String type;
     private final String scope;

@@ -11,6 +11,7 @@ public final class SemanticResult {
     private final List<Diagnostic> diagnostics;
 
     public SemanticResult(List<SymbolEntry> symbols, List<Diagnostic> diagnostics) {
+        // El resultado es una instantánea: la UI puede consultarlo, pero no alterar las listas.
         this.symbols = Collections.unmodifiableList(new ArrayList<>(symbols));
         this.diagnostics = Collections.unmodifiableList(new ArrayList<>(diagnostics));
     }

@@ -11,6 +11,7 @@ import proyectoFinal.semantic.SemanticResult;
 /** Ejecuta las etapas en orden y centraliza la coordinación del compilador. */
 public final class CompilerService {
     public AnalysisResult analyze(String source) {
+        // El orden importa: el parser necesita tokens y semántica necesita el AST.
         LexerResult lexical = new Lexer(source).scan();
         ParserResult syntactic = new Parser(lexical.getTokens()).parse();
         // Una raíz válida permite analizar semánticamente las partes sintácticas recuperadas.
@@ -20,6 +21,7 @@ public final class CompilerService {
     }
 
     public LexerResult tokenize(String source) {
+        // Acción rápida de la interfaz: genera tokens sin ejecutar parser ni semántica.
         return new Lexer(source).scan();
     }
 }

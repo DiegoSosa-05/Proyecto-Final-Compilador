@@ -7,6 +7,7 @@ public final class TokenTableFormatter {
     private TokenTableFormatter() { }
 
     public static String format(List<Token> tokens) {
+        // Esta representación textual es independiente de la tabla Swing de la interfaz.
         StringBuilder table = new StringBuilder();
         table.append(String.format("%-24s %-18s %-28s %7s %8s%n",
                 "LEXEMA", "TOKEN", "PATRÓN", "LÍNEA", "COLUMNA"));
@@ -22,6 +23,7 @@ public final class TokenTableFormatter {
 
     /** Patrón que reconoce el lexer para el token; se usa también en la tabla de la interfaz. */
     public static String patternFor(Token token) {
+        // Describe la regla general que identifica la categoría del token.
         switch (token.getType()) {
             case KEYWORD: return "palabra reservada";
             case IDENTIFIER: return "letra/_ + letras/dígitos/_";

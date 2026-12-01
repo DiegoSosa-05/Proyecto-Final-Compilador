@@ -261,6 +261,7 @@ public final class CompilerFrame extends JFrame {
     }
 
     private void analyzeSource() {
+        // La ventana delega el trabajo del compilador al servicio y solo coordina la vista.
         long start = System.nanoTime();
         AnalysisResult result = compiler.analyze(editor.getSource());
         long millis = Math.max(1, Math.round((System.nanoTime() - start) / 1_000_000.0));
@@ -281,6 +282,7 @@ public final class CompilerFrame extends JFrame {
     }
 
     private void showTokenTable() {
+        // El botón Tokens ejecuta solo el lexer; no depende de que el programa sea sintácticamente válido.
         LexerResult result = compiler.tokenize(editor.getSource());
         results.showTokens(result);
         results.selectTokensTab();
