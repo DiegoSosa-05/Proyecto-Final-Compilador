@@ -14,7 +14,7 @@ El compilador analiza un subconjunto de Java mediante lexer, parser descendente 
 
 El lenguaje reconocido incluye una clase con `main`, `package` e `import`, tipos `int`, `double`, `float`, `boolean`, `String` y `Scanner`; declaraciones simples y múltiples; asignación; `print`/`println`; `if/else`; `while`; `for` clásico; `switch/case/default/break`; expresiones con precedencia; y arreglos unidimensionales.
 
-El `for` acepta inicialización por declaración o asignación, condición booleana opcional y actualización por asignación, `++` o `--`. Los arreglos aceptan declaraciones como `int[] datos`, creación con `new int[tamaño]`, lectura con `datos[indice]` y asignación con `datos[indice] = valor`. Se comprueba que el índice sea `int` y que el valor sea compatible con el tipo de elemento.
+El `for` acepta inicialización por declaración o asignación, condición booleana opcional y actualización por asignación, `++` o `--`. Las sentencias `variable++;` y `variable--;` también son válidas fuera del `for`. Los arreglos aceptan declaraciones como `int[] datos`, creación con `new int[tamaño]`, lectura con `datos[indice]` y asignación con `datos[indice] = valor`. Se comprueba que el índice sea `int` y que el valor sea compatible con el tipo de elemento.
 
 No se implementan arreglos multidimensionales, inicializadores literales como `{1, 2}`, llamadas arbitrarias ni comprobación estática de límites del arreglo. Es un subconjunto educativo, no un reemplazo de `javac`.
 

@@ -121,6 +121,7 @@ public final class Parser {
         if (matchText("break")) return parseBreak(previous());
         if (isType(peek())) return parseDeclaration();
         if (checkText("System")) return parsePrint();
+        if (isIncrementStatement()) return parseIncrementStatement();
         if (check(TokenType.IDENTIFIER)) return parseAssignment();
         Token found = peek();
         report(found, "Se esperaba una declaración, asignación, impresión, if, while o bloque.",
@@ -131,6 +132,23 @@ public final class Parser {
     private AstNode parseBreak(Token start) {
         consumeText(";", "Se esperaba ';' después de break.", "Escribe break; para terminar el case.");
         return leaf("Break", "break", start);
+    }
+
+    /** Incrementos y decrementos también son sentencias fuera del encabezado de for. */
+    private boolean isIncrementStatement() {
+        if (!check(TokenType.IDENTIFIER) || current + 1 >= tokens.size()) return false;
+        Token next = tokens.get(current + 1);
+        return next.getType() == TokenType.OPERATOR
+                && ("++".equals(next.getLexeme()) || "--".equals(next.getLexeme()));
+    }
+
+    private AstNode parseIncrementStatement() {
+        Token name = advance();
+        Token operator = advance();
+        consumeText(";", "Se esperaba ';' después de " + operator.getLexeme() + ".",
+                "Agrega ';' al final de la instrucción.");
+        return node("Increment", name.getLexeme(), name,
+                leaf("Operator", operator.getLexeme(), operator));
     }
 
     private AstNode parseSwitch(Token start) {
