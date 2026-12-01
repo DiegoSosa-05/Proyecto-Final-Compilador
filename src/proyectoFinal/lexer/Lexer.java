@@ -80,6 +80,17 @@ public final class Lexer {
             advance();
             while (Character.isDigit(peek())) advance();
         }
+        // Un identificador no puede comenzar con dígito: "2variable" es un error léxico.
+        // Se emite como IDENTIFIER para que el parser pueda continuar y no duplique el error.
+        if (isIdentifierStart(peek())) {
+            while (isIdentifierPart(peek())) advance();
+            String malformed = source.substring(start, current);
+            report(tokenLine, tokenColumn,
+                    "Identificador mal formado: '" + malformed + "' no puede iniciar con un dígito.",
+                    "Inicia el identificador con una letra o '_'.");
+            add(TokenType.IDENTIFIER, malformed, tokenLine, tokenColumn);
+            return;
+        }
         String number = source.substring(start, current);
         add(decimal ? TokenType.DECIMAL_LITERAL : TokenType.INTEGER_LITERAL,
                 number, tokenLine, tokenColumn);

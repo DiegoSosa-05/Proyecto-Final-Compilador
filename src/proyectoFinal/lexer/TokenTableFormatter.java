@@ -20,7 +20,8 @@ public final class TokenTableFormatter {
         return table.toString();
     }
 
-    private static String patternFor(Token token) {
+    /** Patrón que reconoce el lexer para el token; se usa también en la tabla de la interfaz. */
+    public static String patternFor(Token token) {
         switch (token.getType()) {
             case KEYWORD: return "palabra reservada";
             case IDENTIFIER: return "letra/_ + letras/dígitos/_";

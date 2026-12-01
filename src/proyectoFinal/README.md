@@ -73,7 +73,7 @@ La interfaz Swing tendrá un área para escribir o pegar código, botones **Anal
 
 ## Etapa 2: análisis léxico
 
-El paquete `lexer` contiene el reconocedor manual, los tipos de token, el resultado y un formateador de tabla. Cada token conserva su línea y columna inicial. El lexer omite espacios y comentarios, reconoce palabras reservadas, identificadores, literales, operadores y delimitadores, e informa caracteres inválidos, operadores lógicos incompletos, cadenas mal cerradas o escapes inválidos y comentarios de bloque sin cierre. Los diagnósticos usan el modelo compartido `model.Diagnostic` para integrarse después con las demás etapas.
+El paquete `lexer` contiene el reconocedor manual, los tipos de token, el resultado y un formateador de tabla. Cada token conserva su línea y columna inicial. El lexer omite espacios y comentarios, reconoce palabras reservadas, identificadores, literales, operadores y delimitadores, e informa caracteres inválidos, identificadores que inician con dígito, operadores lógicos incompletos, cadenas mal cerradas o escapes inválidos y comentarios de bloque sin cierre. Los diagnósticos usan el modelo compartido `model.Diagnostic` para integrarse después con las demás etapas.
 
 ## Etapa 3: análisis sintáctico
 
@@ -85,4 +85,4 @@ El paquete `semantic` recorre el árbol, crea ámbitos para `main` y cada bloque
 
 ## Etapa 5: interfaz e integración
 
-La clase de inicio es `proyectoFinal.app.Main`. La ventana Swing separa editor con números de línea, controles de acción y pestañas de resultados; usa una paleta azul marino, turquesa y fondos claros para conservar contraste. **Analizar código** ejecuta lexer, parser y semántico, mientras que **Generar tabla de tokens** ejecuta el lexer y abre su tabla. Las demás pestañas muestran reporte general, diagnósticos con sugerencias, árboles, tabla de símbolos y direcciones. Para ejecutar desde la carpeta del proyecto después de compilar las fuentes: `java -cp bin proyectoFinal.app.Main`.
+La clase de inicio es `proyectoFinal.app.Main`. La ventana Swing separa editor con números de línea, controles de acción y pestañas de resultados; usa una paleta azul marino, turquesa y fondos claros para conservar contraste. **Analizar código** ejecuta lexer, parser y semántico, mientras que **Generar tabla de tokens** ejecuta el lexer y abre su tabla. Las demás pestañas muestran reporte general, diagnósticos con sugerencias, árbol de derivación (producciones de la gramática), árbol sintáctico (AST), árboles de expresiones, tabla de símbolos y direcciones. La tabla de tokens incluye lexema, categoría, patrón, línea y columna. Para ejecutar desde la carpeta del proyecto después de compilar las fuentes: `java -cp bin proyectoFinal.app.Main`.
