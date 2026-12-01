@@ -36,6 +36,12 @@ public final class DerivationTreeFormatter {
 
     private static Node programa(AstNode root) {
         Node programa = new Node("programa");
+        // package e import son encabezados del programa, no parte del cuerpo de la clase.
+        for (AstNode header : root.getChildren()) {
+            if ("Package".equals(header.getKind()) || "Import".equals(header.getKind())) {
+                programa.add(terminal(header.getKind().toLowerCase(), header.getValue()));
+            }
+        }
         programa.add(clase(root));
         return programa;
     }
