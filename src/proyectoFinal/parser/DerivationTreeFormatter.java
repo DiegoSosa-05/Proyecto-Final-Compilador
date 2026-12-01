@@ -82,6 +82,9 @@ public final class DerivationTreeFormatter {
             case "DeclarationGroup": return declaracionGrupo(statement);
             case "Switch": return switchTree(statement);
             case "Break": return new Node("break");
+            case "For": return forTree(statement);
+            case "ArrayAssignment": return arrayAssignment(statement);
+            case "Increment": return new Node("actualizacion", statement.getValue() + operatorOf(statement));
             case "Assignment": return asignacion(statement);
             case "Print": return impresion(statement);
             case "If": return condicional(statement);
@@ -169,6 +172,62 @@ public final class DerivationTreeFormatter {
             node.add(branch);
         }
         node.add(terminal("}"));
+        return node;
+    }
+
+    private static Node forTree(AstNode loop) {
+        Node node = new Node("for");
+        node.add(terminal("for"));
+        node.add(terminal("("));
+        AstNode initializer = loop.getChildren().get(0);
+        if ("Declaration".equals(initializer.getKind())) {
+            String[] parts = initializer.getValue().split(" ", 2);
+            node.add(terminal(parts[0]));
+            node.add(terminal("IDENTIFICADOR", parts.length > 1 ? parts[1] : ""));
+            if (!initializer.getChildren().isEmpty()) {
+                node.add(terminal("="));
+                node.add(expresion(initializer.getChildren().get(0)));
+            }
+        } else if ("Assignment".equals(initializer.getKind())) {
+            node.add(asignacionFor(initializer));
+        }
+        node.add(terminal(";"));
+        AstNode condition = loop.getChildren().get(1);
+        if (!"Empty".equals(condition.getKind())) node.add(expresion(condition));
+        node.add(terminal(";"));
+        AstNode update = loop.getChildren().get(2);
+        if ("Increment".equals(update.getKind())) {
+            node.add(terminal("IDENTIFICADOR", update.getValue()));
+            node.add(terminal(operatorOf(update)));
+        } else if ("Assignment".equals(update.getKind())) {
+            node.add(asignacionFor(update));
+        }
+        node.add(terminal(")"));
+        node.add(bloque(loop.getChildren().get(3)));
+        return node;
+    }
+
+    private static String operatorOf(AstNode increment) {
+        return increment.getChildren().isEmpty() ? "++" : increment.getChildren().get(0).getValue();
+    }
+
+    private static Node asignacionFor(AstNode assignment) {
+        Node node = new Node("asignacion");
+        node.add(terminal("IDENTIFICADOR", assignment.getValue()));
+        node.add(terminal("="));
+        if (!assignment.getChildren().isEmpty()) node.add(expresion(assignment.getChildren().get(0)));
+        return node;
+    }
+
+    private static Node arrayAssignment(AstNode assignment) {
+        Node node = new Node("asignacionArreglo");
+        node.add(terminal("IDENTIFICADOR", assignment.getValue()));
+        node.add(terminal("["));
+        node.add(expresion(assignment.getChildren().get(0)));
+        node.add(terminal("]"));
+        node.add(terminal("="));
+        node.add(expresion(assignment.getChildren().get(1)));
+        node.add(terminal(";"));
         return node;
     }
 
@@ -276,6 +335,19 @@ public final class DerivationTreeFormatter {
                 if (!expression.getChildren().isEmpty()) node.add(expresion(expression.getChildren().get(0)));
                 node.add(terminal(")"));
                 break;
+            case "ArrayAccess":
+                node.add(terminal("IDENTIFICADOR", expression.getValue()));
+                node.add(terminal("["));
+                if (!expression.getChildren().isEmpty()) node.add(expresion(expression.getChildren().get(0)));
+                node.add(terminal("]"));
+                break;
+            case "ArrayCreation":
+                node.add(terminal("new"));
+                node.add(terminal(expression.getValue().replace("[]", "")));
+                node.add(terminal("["));
+                if (!expression.getChildren().isEmpty()) node.add(expresion(expression.getChildren().get(0)));
+                node.add(terminal("]"));
+                break;
             default:
                 node.add(terminal(expression.getKind(), expression.getValue()));
                 break;
@@ -296,7 +368,7 @@ public final class DerivationTreeFormatter {
                     default: return 6;
                 }
             case "Unary": return 7;
-            case "Grouping": case "Literal": case "Identifier": return 8;
+            case "Grouping": case "Literal": case "Identifier": case "ArrayAccess": return 8;
             default: return 8;
         }
     }
