@@ -20,9 +20,11 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import proyectoFinal.lexer.LexerResult;
 import proyectoFinal.lexer.Token;
+import proyectoFinal.lexer.TokenTableFormatter;
 import proyectoFinal.model.AnalysisResult;
 import proyectoFinal.model.Diagnostic;
 import proyectoFinal.parser.AstNode;
+import proyectoFinal.parser.DerivationTreeFormatter;
 import proyectoFinal.semantic.ExpressionTreeFormatter;
 import proyectoFinal.semantic.SemanticResult;
 import proyectoFinal.semantic.SymbolEntry;
@@ -37,6 +39,7 @@ final class ResultsPanel extends JPanel {
     private final SummaryView summary = new SummaryView();
     private final JTable tokenTable = createTable();
     private final JTable errorTable = createTable();
+    private final JTextArea derivationTree = createTextArea();
     private final JTextArea syntaxTree = createTextArea();
     private final JTextArea expressionTrees = createTextArea();
     private final JTable symbolTable = createTable();
@@ -49,17 +52,19 @@ final class ResultsPanel extends JPanel {
         addTab("Resumen", summary);
         addTab("Tokens", tokenTable);
         addTab("Errores", errorTable);
+        addTab("Derivación", derivationTree);
         addTab("Árbol sintáctico", syntaxTree);
         addTab("Árbol de expresiones", expressionTrees);
         addTab("Símbolos", symbolTable);
         addTab("Direcciones", addressTable);
         tabs.setTabToolTip(0, "Resumen general del análisis");
-        tabs.setTabToolTip(1, "Tabla de tokens reconocidos");
+        tabs.setTabToolTip(1, "Tabla de tokens reconocidos con su patrón");
         tabs.setTabToolTip(2, "Diagnósticos léxicos, sintácticos y semánticos");
-        tabs.setTabToolTip(3, "Árbol sintáctico / derivación del programa");
-        tabs.setTabToolTip(4, "Árbol de expresiones del programa");
-        tabs.setTabToolTip(5, "Tabla de símbolos y variables");
-        tabs.setTabToolTip(6, "Direcciones de memoria asignadas a las variables");
+        tabs.setTabToolTip(3, "Árbol de derivación según las producciones de la gramática");
+        tabs.setTabToolTip(4, "Árbol sintáctico (AST) del programa");
+        tabs.setTabToolTip(5, "Árbol de expresiones del programa");
+        tabs.setTabToolTip(6, "Tabla de símbolos y variables");
+        tabs.setTabToolTip(7, "Direcciones de memoria asignadas a las variables");
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -67,6 +72,7 @@ final class ResultsPanel extends JPanel {
         showTokens(result.getLexer());
         showDiagnostics(allDiagnostics(result));
         AstNode root = result.getParser().getRoot();
+        derivationTree.setText(DerivationTreeFormatter.format(root));
         syntaxTree.setText(root == null ? "No se pudo construir el árbol por errores en la estructura principal."
                 : root.toTreeString());
         expressionTrees.setText(ExpressionTreeFormatter.format(root));
@@ -83,16 +89,16 @@ final class ResultsPanel extends JPanel {
     }
 
     void showTokens(LexerResult result) {
-        String[] columns = { "Lexema", "Categoría", "Línea", "Columna" };
+        String[] columns = { "Lexema", "Categoría", "Patrón", "Línea", "Columna" };
         DefaultTableModel model = model(columns);
         for (Token token : result.getTokens()) {
             if (!"EOF".equals(token.getType().name())) {
                 model.addRow(new Object[] { token.getLexeme(), token.getType(),
-                        token.getLine(), token.getColumn() });
+                        TokenTableFormatter.patternFor(token), token.getLine(), token.getColumn() });
             }
         }
         tokenTable.setModel(model);
-        sizeColumns(tokenTable, 220, 170, 70, 80);
+        sizeColumns(tokenTable, 190, 140, 230, 60, 70);
         showDiagnostics(result.getDiagnostics());
     }
 
