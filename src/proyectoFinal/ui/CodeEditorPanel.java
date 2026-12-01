@@ -3,71 +3,223 @@ package proyectoFinal.ui;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.KeyEvent;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextPane;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.event.CaretEvent;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultHighlighter;
+import javax.swing.text.DefaultStyledDocument;
+import javax.swing.text.Element;
+import javax.swing.text.Highlighter;
 
-/** Editor de código con números de línea y tipografía monoespaciada. */
+/** Editor oscuro con números de línea, resaltado de sintaxis y barra de estado. */
 final class CodeEditorPanel extends JPanel {
-    private static final Color EDITOR_BACKGROUND = new Color(249, 251, 254);
-    private final JTextArea sourceArea = new JTextArea();
+    private final DefaultStyledDocument document = new DefaultStyledDocument();
+    private final JTextPane sourceArea = new JTextPane(document);
     private final JTextArea lineNumbers = new JTextArea("1");
+    private final JLabel positionLabel = new JLabel("Ln 1, Col 1");
+    private final JLabel lineCountLabel = new JLabel("1 línea");
+    private JLabel fileChip;
+    private Runnable exampleListener = () -> { };
+    private final Timer refreshTimer;
+    private final Highlighter.HighlightPainter linePainter =
+            new DefaultHighlighter.DefaultHighlightPainter(new Color(74, 124, 186, 30));
+    private Object lineHighlight;
+    private boolean styling;
 
     CodeEditorPanel() {
-        super(new BorderLayout());
-        setBackground(Color.WHITE);
-        setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+        super(new BorderLayout(0, 9));
+        setOpaque(false);
 
-        Font codeFont = new Font(Font.MONOSPACED, Font.PLAIN, 14);
+        Font codeFont = Theme.mono(Font.PLAIN, 14);
         sourceArea.setFont(codeFont);
-        sourceArea.setTabSize(4);
-        sourceArea.setForeground(new Color(31, 49, 72));
-        sourceArea.setBackground(EDITOR_BACKGROUND);
-        sourceArea.setCaretColor(new Color(12, 148, 145));
-        sourceArea.setSelectionColor(new Color(196, 235, 232));
-        sourceArea.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        sourceArea.setText(defaultExample());
+        sourceArea.setForeground(Theme.EDITOR_TEXT);
+        sourceArea.setCaretColor(Theme.CYAN);
+        sourceArea.setSelectionColor(new Color(47, 92, 148));
+        sourceArea.setSelectedTextColor(Color.WHITE);
+        sourceArea.setMargin(new java.awt.Insets(0, 0, 0, 0));
+        sourceArea.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        sourceArea.setOpaque(false);
 
         lineNumbers.setFont(codeFont);
-        lineNumbers.setForeground(new Color(126, 143, 163));
-        lineNumbers.setBackground(new Color(239, 244, 249));
-        lineNumbers.setBorder(BorderFactory.createEmptyBorder(12, 10, 12, 10));
+        lineNumbers.setForeground(new Color(104, 126, 160));
+        lineNumbers.setOpaque(false);
         lineNumbers.setEditable(false);
         lineNumbers.setFocusable(false);
-        lineNumbers.setAlignmentX(RIGHT_ALIGNMENT);
-        lineNumbers.setMinimumSize(new Dimension(44, 0));
+        lineNumbers.setLineWrap(false);
+        lineNumbers.setMargin(new java.awt.Insets(0, 0, 0, 0));
+        lineNumbers.setBorder(BorderFactory.createEmptyBorder(14, 12, 14, 10));
+        lineNumbers.setPreferredSize(new Dimension(56, 0));
 
-        JScrollPane scroll = new JScrollPane(sourceArea);
+        RoundedScrollPane scroll = new RoundedScrollPane(sourceArea, Theme.CARD_INNER, 14);
         scroll.setRowHeaderView(lineNumbers);
-        scroll.setBorder(BorderFactory.createLineBorder(new Color(220, 228, 237)));
-        scroll.getViewport().setBackground(EDITOR_BACKGROUND);
+        scroll.getRowHeader().setOpaque(false);
         add(scroll, BorderLayout.CENTER);
+        add(createFooter(), BorderLayout.SOUTH);
+
+        refreshTimer = new Timer(60, event -> refresh());
+        refreshTimer.setRepeats(false);
+
         sourceArea.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { updateLineNumbers(); }
-            @Override public void removeUpdate(DocumentEvent event) { updateLineNumbers(); }
-            @Override public void changedUpdate(DocumentEvent event) { updateLineNumbers(); }
+            @Override public void insertUpdate(DocumentEvent event) { changed(); }
+            @Override public void removeUpdate(DocumentEvent event) { changed(); }
+            @Override public void changedUpdate(DocumentEvent event) {
+                if (!styling) refreshTimer.restart();
+            }
         });
+
+        sourceArea.addCaretListener(this::caretMoved);
+        sourceArea.getInputMap().put(KeyStroke.getKeyStroke("TAB"), "insert-four-spaces");
+        sourceArea.getActionMap().put("insert-four-spaces", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                sourceArea.replaceSelection("    ");
+            }
+        });
+
+        sourceArea.setText(defaultExample());
+        sourceArea.setCaretPosition(0);
+        updateLineNumbers();
+        SwingUtilities.invokeLater(this::refresh);
     }
 
-    String getSource() { return sourceArea.getText(); }
+    private void changed() {
+        updateLineNumbers();
+        refreshTimer.restart();
+    }
+
+    private JPanel createFooter() {
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setOpaque(false);
+        footer.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        left.setOpaque(false);
+        positionLabel.setFont(Theme.ui(Font.PLAIN, 11));
+        positionLabel.setForeground(Theme.TEXT_DIM);
+        lineCountLabel.setFont(Theme.ui(Font.PLAIN, 11));
+        lineCountLabel.setForeground(Theme.TEXT_DIM);
+        JLabel separator = new JLabel("•");
+        separator.setFont(Theme.ui(Font.PLAIN, 11));
+        separator.setForeground(new Color(70, 88, 116));
+        left.add(positionLabel);
+        left.add(separator);
+        left.add(lineCountLabel);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        right.setOpaque(false);
+        fileChip = Theme.chip("SIN TÍTULO", Theme.CYAN);
+        fileChip.setToolTipText("Archivo actual");
+        ModernButton example = new ModernButton("Ejemplo", Theme.CYAN,
+                ModernButton.Glyph.SPARKLE);
+        example.setToolTipText("Restaurar el programa de ejemplo");
+        example.addActionListener(event -> resetExample());
+        right.add(fileChip);
+        right.add(example);
+
+        footer.add(left, BorderLayout.WEST);
+        footer.add(right, BorderLayout.EAST);
+        return footer;
+    }
+
+    String getSource() {
+        return sourceArea.getText();
+    }
 
     void setSource(String source) {
         sourceArea.setText(source);
         sourceArea.setCaretPosition(0);
     }
 
+    void resetExample() {
+        setSource(defaultExample());
+        sourceArea.requestFocusInWindow();
+        exampleListener.run();
+    }
+
+    void setExampleListener(Runnable listener) {
+        this.exampleListener = listener == null ? () -> { } : listener;
+    }
+
+    void setFileName(String name) {
+        if (fileChip == null) return;
+        String display = name == null || name.trim().isEmpty() ? "SIN TÍTULO" : name;
+        String trimmed = display.length() > 22 ? display.substring(0, 19) + "..." : display;
+        fileChip.setText(trimmed);
+        fileChip.setToolTipText(display);
+        fileChip.revalidate();
+        fileChip.repaint();
+    }
+
+    private void caretMoved(CaretEvent event) {
+        updateCaretLabel();
+        highlightCurrentLine();
+    }
+
+    private void updateCaretLabel() {
+        Element root = document.getDefaultRootElement();
+        int caret = sourceArea.getCaretPosition();
+        int lineIndex = root.getElementIndex(caret);
+        Element line = root.getElement(lineIndex);
+        int column = caret - line.getStartOffset() + 1;
+        positionLabel.setText("Ln " + (lineIndex + 1) + ", Col " + Math.max(1, column));
+    }
+
+    private void highlightCurrentLine() {
+        Highlighter highlighter = sourceArea.getHighlighter();
+        if (lineHighlight != null) {
+            highlighter.removeHighlight(lineHighlight);
+            lineHighlight = null;
+        }
+        Element root = document.getDefaultRootElement();
+        int caret = sourceArea.getCaretPosition();
+        Element line = root.getElement(root.getElementIndex(caret));
+        int start = line.getStartOffset();
+        int end = Math.max(start, line.getEndOffset() - 1);
+        if (end <= start) return;
+        try {
+            lineHighlight = highlighter.addHighlight(start, end, linePainter);
+        } catch (BadLocationException ignored) {
+            // El documento cambió justo antes de pintar la línea actual.
+        }
+    }
+
     private void updateLineNumbers() {
-        SwingUtilities.invokeLater(() -> {
-            int lines = Math.max(1, sourceArea.getLineCount());
-            StringBuilder numbers = new StringBuilder();
-            for (int i = 1; i <= lines; i++) numbers.append(i).append('\n');
-            lineNumbers.setText(numbers.toString());
-        });
+        int count = Math.max(1, document.getDefaultRootElement().getElementCount());
+        int digits = Integer.toString(count).length();
+        StringBuilder numbers = new StringBuilder();
+        for (int i = 1; i <= count; i++) {
+            String value = Integer.toString(i);
+            for (int pad = value.length(); pad < digits; pad++) numbers.append(' ');
+            numbers.append(value).append('\n');
+        }
+        lineNumbers.setText(numbers.toString());
+        lineCountLabel.setText(count + (count == 1 ? " línea" : " líneas"));
+    }
+
+    private void refresh() {
+        styling = true;
+        try {
+            SyntaxHighlighter.apply(document);
+        } catch (BadLocationException ignored) {
+            // Si el documento se editó durante el resaltado se reintenta al siguiente cambio.
+        } finally {
+            styling = false;
+        }
+        updateLineNumbers();
+        updateCaretLabel();
+        highlightCurrentLine();
     }
 
     private String defaultExample() {
