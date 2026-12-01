@@ -12,9 +12,10 @@ import proyectoFinal.model.Diagnostic.Category;
 public final class Lexer {
     private static final Set<String> KEYWORDS = new HashSet<>(Arrays.asList(
             "public", "class", "static", "void", "main", "String",
-            "int", "double", "float", "boolean", "if", "else", "while"));
+            "int", "double", "float", "boolean", "if", "else", "while",
+            "package", "import", "new", "switch", "case", "default", "break"));
     private static final Set<Character> DELIMITERS = new HashSet<>(Arrays.asList(
-            '(', ')', '{', '}', '[', ']', ';', ',', '.'));
+            '(', ')', '{', '}', '[', ']', ';', ',', '.', ':'));
 
     private final String source;
     private final List<Token> tokens = new ArrayList<>();

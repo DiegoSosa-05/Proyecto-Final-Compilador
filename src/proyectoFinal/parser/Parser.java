@@ -21,7 +21,7 @@ public final class Parser {
     public ParserResult parse() {
         AstNode root = null;
         try {
-            root = parseClass();
+            root = parseProgram();
             consumeEnd();
         } catch (ParseFailure failure) {
             // El error de estructura principal impide construir un árbol completo.
@@ -29,7 +29,44 @@ public final class Parser {
         return new ParserResult(root, diagnostics);
     }
 
-    private AstNode parseClass() {
+    // package e import son metadatos del archivo; se consumen antes de construir la clase.
+    private AstNode parseProgram() {
+        List<AstNode> headers = new ArrayList<>();
+        if (matchText("package")) headers.add(parseQualifiedDeclaration(previous(), "package", false));
+        while (matchText("import")) headers.add(parseQualifiedDeclaration(previous(), "import", true));
+        return parseClass(headers);
+    }
+
+    private AstNode parseQualifiedDeclaration(Token start, String keyword, boolean allowWildcard) {
+        Token first = consume(TokenType.IDENTIFIER, "Se esperaba un nombre calificado después de '" + keyword + "'.",
+                "Escribe el nombre del paquete o import, por ejemplo java.util.Scanner.");
+        StringBuilder path = new StringBuilder(first.getLexeme());
+        int segments = 1;
+        boolean wildcard = false;
+        while (matchText(".")) {
+            if (allowWildcard && matchOperator("*")) {
+                wildcard = true;
+                path.append(".*");
+                break;
+            }
+            Token segment = consume(TokenType.IDENTIFIER, "Se esperaba un nombre después de '.'.",
+                    "Completa el nombre calificado o termina el import con .*.");
+            path.append('.').append(segment.getLexeme());
+            segments++;
+        }
+        consumeText(";", "Se esperaba ';' al final de " + keyword + ".",
+                "Agrega ';' al final de la declaración " + keyword + ".");
+        if ("import".equals(keyword)
+                && (!wildcard && !Character.isUpperCase(path.charAt(path.lastIndexOf(".") + 1))
+                    || wildcard && segments < 2)) {
+            report(start, "El import debe nombrar una clase o terminar en .*.",
+                    "Usa, por ejemplo, import java.util.Scanner; o import java.util.*;.");
+            throw new ParseFailure();
+        }
+        return leaf("package".equals(keyword) ? "Package" : "Import", path.toString(), start);
+    }
+
+    private AstNode parseClass(List<AstNode> headers) {
         Token start = peek();
         if (matchText("public")) start = previous();
         consumeText("class", "Se esperaba 'class' al inicio de la clase.", "Agrega 'class' después del modificador public.");
@@ -37,7 +74,9 @@ public final class Parser {
         consumeText("{", "Se esperaba '{' para iniciar la clase.", "Agrega '{' después del nombre de la clase.");
         AstNode main = parseMainMethod();
         consumeText("}", "Se esperaba '}' para cerrar la clase.", "Agrega '}' al final de la clase.");
-        return node("Class", name.getLexeme(), start, main);
+        List<AstNode> children = new ArrayList<>(headers);
+        children.add(main);
+        return new AstNode("Class", name.getLexeme(), start.getLine(), start.getColumn(), children);
     }
 
     private AstNode parseMainMethod() {
@@ -77,28 +116,106 @@ public final class Parser {
         if (checkText("{")) return parseBlock();
         if (matchText("if")) return parseIf(previous());
         if (matchText("while")) return parseWhile(previous());
+        if (matchText("switch")) return parseSwitch(previous());
+        if (matchText("break")) return parseBreak(previous());
         if (isType(peek())) return parseDeclaration();
         if (checkText("System")) return parsePrint();
         if (check(TokenType.IDENTIFIER)) return parseAssignment();
         Token found = peek();
         report(found, "Se esperaba una declaración, asignación, impresión, if, while o bloque.",
-                "Inicia la línea con un tipo, variable, System.out.println, if, while o '{'.");
+                "Inicia con un tipo, variable, System.out.print/println, if, while, switch o '{'.");
         throw new ParseFailure();
+    }
+
+    private AstNode parseBreak(Token start) {
+        consumeText(";", "Se esperaba ';' después de break.", "Escribe break; para terminar el case.");
+        return leaf("Break", "break", start);
+    }
+
+    private AstNode parseSwitch(Token start) {
+        consumeText("(", "Se esperaba '(' después de switch.", "Escribe switch(expresión).");
+        AstNode selector = parseExpression();
+        consumeText(")", "Se esperaba ')' después del selector de switch.", "Cierra el selector con ')'.");
+        consumeText("{", "Se esperaba '{' para iniciar switch.", "Agrega '{' antes de los case.");
+        List<AstNode> children = new ArrayList<>();
+        children.add(selector);
+        boolean sawDefault = false;
+        while (!checkText("}") && !isAtEnd()) {
+            Token label;
+            AstNode caseNode;
+            if (matchText("case")) {
+                label = previous();
+                AstNode value = parseExpression();
+                consumeText(":", "Se esperaba ':' después del valor case.", "Agrega ':' al final de case.");
+                List<AstNode> caseChildren = new ArrayList<>();
+                caseChildren.add(value);
+                while (!checkText("case") && !checkText("default") && !checkText("}") && !isAtEnd()) {
+                    caseChildren.add(parseStatement());
+                }
+                caseNode = new AstNode("Case", "case", label.getLine(), label.getColumn(), caseChildren);
+            } else if (matchText("default")) {
+                label = previous();
+                if (sawDefault) {
+                    report(label, "Un switch no puede tener más de una etiqueta default.",
+                            "Deja una sola etiqueta default.");
+                    throw new ParseFailure();
+                }
+                sawDefault = true;
+                consumeText(":", "Se esperaba ':' después de default.", "Escribe default:.");
+                List<AstNode> caseChildren = new ArrayList<>();
+                while (!checkText("case") && !checkText("default") && !checkText("}") && !isAtEnd()) {
+                    caseChildren.add(parseStatement());
+                }
+                caseNode = new AstNode("Case", "default", label.getLine(), label.getColumn(), caseChildren);
+            } else {
+                report(peek(), "Se esperaba case o default dentro de switch.",
+                        "Inicia cada sección con case valor: o default:.");
+                throw new ParseFailure();
+            }
+            children.add(caseNode);
+        }
+        consumeText("}", "Se esperaba '}' para cerrar switch.", "Agrega '}' al final de switch.");
+        return new AstNode("Switch", "switch", start.getLine(), start.getColumn(), children);
     }
 
     private AstNode parseDeclaration() {
         Token type = advance();
-        Token name = consume(TokenType.IDENTIFIER, "Se esperaba un nombre de variable después del tipo.", "Agrega un identificador después de '" + type.getLexeme() + "'.");
-        List<AstNode> children = new ArrayList<>();
-        if (matchText("=")) children.add(parseExpression());
+        List<AstNode> declarations = new ArrayList<>();
+        do {
+            Token name = consume(TokenType.IDENTIFIER, "Se esperaba un nombre de variable después del tipo.",
+                    "Agrega un identificador después de '" + type.getLexeme() + "'.");
+            List<AstNode> initializer = new ArrayList<>();
+            if (matchText("=")) {
+                if ("Scanner".equals(type.getLexeme()) && checkText("new")) {
+                    initializer.add(parseScannerInitializer());
+                } else {
+                    initializer.add(parseExpression());
+                }
+            }
+            declarations.add(new AstNode("Declaration", type.getLexeme() + " " + name.getLexeme(),
+                    type.getLine(), type.getColumn(), initializer));
+        } while (matchText(","));
         consumeText(";", "Se esperaba ';' al final de la declaración.", "Agrega ';' al final de la declaración.");
-        return new AstNode("Declaration", type.getLexeme() + " " + name.getLexeme(), type.getLine(), type.getColumn(), children);
+        if (declarations.size() == 1) return declarations.get(0);
+        return new AstNode("DeclarationGroup", type.getLexeme(), type.getLine(), type.getColumn(), declarations);
+    }
+
+    private AstNode parseScannerInitializer() {
+        Token start = consumeText("new", "Se esperaba 'new' para inicializar Scanner.",
+                "Inicializa Scanner con new Scanner(System.in).");
+        consumeText("Scanner", "Se esperaba Scanner después de new.", "Usa new Scanner(System.in).");
+        consumeText("(", "Se esperaba '(' después de new Scanner.", "Escribe System.in dentro del constructor.");
+        consumeText("System", "Se esperaba System.in como entrada de Scanner.", "Usa System.in como argumento.");
+        consumeText(".", "Se esperaba '.' en System.in.", "Escribe System.in como argumento.");
+        consumeText("in", "Se esperaba 'in' en System.in.", "Escribe System.in como argumento.");
+        consumeText(")", "Se esperaba ')' para cerrar new Scanner(System.in).", "Cierra el constructor con ')'.");
+        return leaf("ScannerInitializer", "new Scanner(System.in)", start);
     }
 
     private AstNode parseAssignment() {
         Token name = advance();
         consumeText("=", "Se esperaba '=' después del nombre de variable.", "Usa '=' para asignar un valor a la variable.");
-        AstNode value = parseExpression();
+        AstNode value = checkText("new") ? parseScannerInitializer() : parseExpression();
         consumeText(";", "Se esperaba ';' al final de la asignación.", "Agrega ';' al final de la asignación.");
         return node("Assignment", name.getLexeme(), name, value);
     }
@@ -108,13 +225,18 @@ public final class Parser {
         consumeText(".", "Se esperaba '.' después de System.", "Escribe System.out.println(...).");
         consumeText("out", "Se esperaba 'out' después de System.", "Escribe 'out' en System.out.println(...).");
         consumeText(".", "Se esperaba '.' después de System.out.", "Agrega '.' antes de println.");
-        consumeText("println", "Se esperaba println.", "Usa println para imprimir en esta versión.");
-        consumeText("(", "Se esperaba '(' después de println.", "Agrega '(' antes del valor a imprimir.");
+        Token printMethod = peek();
+        if (!matchText("print", "println")) {
+            report(peek(), "Se esperaba print o println después de System.out.",
+                    "Usa System.out.print(...) o System.out.println(...).");
+            throw new ParseFailure();
+        }
+        consumeText("(", "Se esperaba '(' después del método de impresión.", "Agrega '(' antes del valor a imprimir.");
         List<AstNode> children = new ArrayList<>();
         if (!checkText(")")) children.add(parseExpression());
-        consumeText(")", "Se esperaba ')' para cerrar println.", "Agrega ')' después del valor a imprimir.");
-        consumeText(";", "Se esperaba ';' después de println.", "Agrega ';' al final de la instrucción.");
-        return new AstNode("Print", "println", start.getLine(), start.getColumn(), children);
+        consumeText(")", "Se esperaba ')' para cerrar la impresión.", "Agrega ')' después del valor a imprimir.");
+        consumeText(";", "Se esperaba ';' después de la impresión.", "Agrega ';' al final de la instrucción.");
+        return new AstNode("Print", printMethod.getLexeme(), start.getLine(), start.getColumn(), children);
     }
 
     private AstNode parseIf(Token start) {
@@ -175,6 +297,13 @@ public final class Parser {
         }
         if (match(TokenType.IDENTIFIER)) {
             Token identifier = previous();
+            if (matchText(".")) {
+                Token member = consume(TokenType.IDENTIFIER, "Se esperaba un método de Scanner después de '.'.",
+                        "Usa nextInt(), nextDouble(), nextLine(), next() o nextBoolean().");
+                consumeText("(", "Se esperaba '(' después del método de Scanner.", "Agrega paréntesis a la llamada.");
+                consumeText(")", "Se esperaba ')' después del método de Scanner.", "Cierra la llamada con ')'.");
+                return leaf("ScannerRead", identifier.getLexeme() + "." + member.getLexeme(), identifier);
+            }
             return leaf("Identifier", identifier.getLexeme(), identifier);
         }
         if (matchText("(")) {
@@ -214,10 +343,11 @@ public final class Parser {
     }
 
     private boolean isType(Token token) {
-        return token.getType() == TokenType.KEYWORD
-                && (token.getLexeme().equals("int") || token.getLexeme().equals("double")
-                || token.getLexeme().equals("float") || token.getLexeme().equals("boolean")
-                || token.getLexeme().equals("String"));
+        String lexeme = token.getLexeme();
+        return lexeme.equals("Scanner")
+                || (token.getType() == TokenType.KEYWORD
+                && (lexeme.equals("int") || lexeme.equals("double")
+                || lexeme.equals("float") || lexeme.equals("boolean") || lexeme.equals("String")));
     }
 
     private Token consumeText(String text, String description, String suggestion) {
