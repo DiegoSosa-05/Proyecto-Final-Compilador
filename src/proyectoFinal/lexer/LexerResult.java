@@ -7,6 +7,7 @@ import proyectoFinal.model.Diagnostic;
 
 /** Resultado inmutable del lexer; los tokens y errores se muestran por separado en la GUI. */
 public final class LexerResult {
+    // El lexer entrega ambas listas juntas: el parser consume tokens y la UI muestra diagnósticos.
     private final List<Token> tokens;
     private final List<Diagnostic> diagnostics;
 

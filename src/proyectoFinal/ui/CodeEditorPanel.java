@@ -26,6 +26,8 @@ import javax.swing.text.Highlighter;
 
 /** Editor oscuro con números de línea, resaltado de sintaxis y barra de estado. */
 final class CodeEditorPanel extends JPanel {
+    // El StyledDocument permite aplicar colores al texto; sourceArea es el editor visible,
+    // mientras lineNumbers y las etiquetas muestran posición y cantidad de líneas.
     private final DefaultStyledDocument document = new DefaultStyledDocument();
     private final JTextPane sourceArea = new JTextPane(document);
     private final JTextArea lineNumbers = new JTextArea("1");
@@ -72,6 +74,8 @@ final class CodeEditorPanel extends JPanel {
         refreshTimer = new Timer(60, event -> refresh());
         refreshTimer.setRepeats(false);
 
+        // Agrupa cambios rápidos de escritura antes de volver a colorear el código,
+        // evitando recalcular el resaltado por cada carácter inmediatamente.
         sourceArea.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { changed(); }
             @Override public void removeUpdate(DocumentEvent event) { changed(); }
@@ -95,6 +99,7 @@ final class CodeEditorPanel extends JPanel {
     }
 
     private void changed() {
+        // Mantiene sincronizados los números de línea y programa el resaltado actualizado.
         updateLineNumbers();
         refreshTimer.restart();
     }

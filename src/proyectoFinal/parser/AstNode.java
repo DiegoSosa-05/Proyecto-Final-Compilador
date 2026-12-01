@@ -6,6 +6,8 @@ import java.util.List;
 
 /** Nodo sencillo del árbol; kind distingue la regla y value guarda lexema/nombre opcional. */
 public final class AstNode {
+    // kind identifica la regla/nodo (Declaration, Binary, If); value guarda su dato
+    // relevante y children conectan los componentes subordinados del árbol.
     private final String kind;
     private final String value;
     private final int line;
@@ -17,6 +19,7 @@ public final class AstNode {
         this.value = value == null ? "" : value;
         this.line = line;
         this.column = column;
+        // Copia defensiva para que el AST no cambie después de construirlo.
         this.children = Collections.unmodifiableList(new ArrayList<>(children));
     }
 
@@ -34,6 +37,7 @@ public final class AstNode {
     }
 
     private void appendTree(StringBuilder output, String prefix, boolean last) {
+        // prefix dibuja la sangría; last decide si la rama usa └── o ├──.
         output.append(prefix).append(last ? "└── " : "├── ").append(kind);
         if (!value.isEmpty()) output.append(": ").append(value);
         output.append(" [").append(line).append(':').append(column).append("]\n");

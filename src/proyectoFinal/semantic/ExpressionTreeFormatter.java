@@ -9,6 +9,7 @@ public final class ExpressionTreeFormatter {
     private ExpressionTreeFormatter() { }
 
     public static String format(AstNode root) {
+        // Primero localiza las raíces de expresión; luego imprime cada subárbol por separado.
         List<AstNode> expressions = new ArrayList<>();
         if (root != null) collectExpressionRoots(root, expressions);
         if (expressions.isEmpty()) return "No hay expresiones en el programa.";
@@ -23,6 +24,8 @@ public final class ExpressionTreeFormatter {
     }
 
     private static void collectExpressionRoots(AstNode node, List<AstNode> output) {
+        // Si un hijo es expresión se guarda completo (incluye sus operandos); si no,
+        // se continúa descendiendo por la estructura de instrucciones/bloques.
         for (AstNode child : node.getChildren()) {
             if (isExpression(child)) output.add(child);
             else collectExpressionRoots(child, output);

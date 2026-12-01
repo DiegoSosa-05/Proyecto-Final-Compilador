@@ -69,6 +69,7 @@ final class ResultsPanel extends JPanel {
     }
 
     void showAnalysis(AnalysisResult result) {
+        // Actualiza todas las vistas desde el resultado común de las tres etapas.
         showTokens(result.getLexer());
         showDiagnostics(allDiagnostics(result));
         AstNode root = result.getParser().getRoot();
@@ -89,6 +90,7 @@ final class ResultsPanel extends JPanel {
     }
 
     void showTokens(LexerResult result) {
+        // EOF es un marcador interno para el parser, por eso no se muestra como lexema de usuario.
         String[] columns = { "Lexema", "Categoría", "Patrón", "Línea", "Columna" };
         DefaultTableModel model = model(columns);
         for (Token token : result.getTokens()) {
@@ -139,6 +141,7 @@ final class ResultsPanel extends JPanel {
     }
 
     private List<Diagnostic> allDiagnostics(AnalysisResult result) {
+        // Unifica las tres fuentes de errores y los ordena para presentarlos por ubicación.
         List<Diagnostic> all = new ArrayList<>();
         all.addAll(result.getLexer().getDiagnostics());
         all.addAll(result.getParser().getDiagnostics());

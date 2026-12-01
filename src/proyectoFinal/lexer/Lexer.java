@@ -10,6 +10,8 @@ import proyectoFinal.model.Diagnostic.Category;
 
 /** Convierte texto fuente en tokens sin depender de un compilador externo. */
 public final class Lexer {
+    // Palabras que la gramática trata como reservadas; agregar aquí una nueva no basta:
+    // también puede requerir una regla en Parser y una validación semántica.
     private static final Set<String> KEYWORDS = new HashSet<>(Arrays.asList(
             "public", "class", "static", "void", "main", "String",
             "int", "double", "float", "boolean", "if", "else", "while",
@@ -17,6 +19,7 @@ public final class Lexer {
     private static final Set<Character> DELIMITERS = new HashSet<>(Arrays.asList(
             '(', ')', '{', '}', '[', ']', ';', ',', '.', ':'));
 
+    // Estado del recorrido: current apunta al carácter actual y line/column a su posición.
     private final String source;
     private final List<Token> tokens = new ArrayList<>();
     private final List<Diagnostic> diagnostics = new ArrayList<>();
@@ -31,17 +34,21 @@ public final class Lexer {
 
     /** Analiza el texto completo y siempre termina la secuencia con EOF. */
     public LexerResult scan() {
+        // scanNext consume un lexema por llamada; EOF permite al parser detectar el final.
         while (!isAtEnd()) scanNext();
         tokens.add(new Token(TokenType.EOF, "", line, column));
         return new LexerResult(tokens, diagnostics);
     }
 
     private void scanNext() {
+        // Guarda el inicio antes de consumir el primer carácter para ubicar el token/error.
         int start = current;
         char c = advance();
         int startLine = line;
         int startColumn = column - 1;
 
+        // Despacha según el primer carácter del lexema: palabra, número, cadena, comentario,
+        // delimitador u operador. Cada rama delega el resto del lexema a su método específico.
         if (Character.isWhitespace(c)) return;
         if (isIdentifierStart(c)) { scanIdentifier(start, startLine, startColumn); return; }
         if (Character.isDigit(c)) { scanNumber(startLine, startColumn); return; }
@@ -76,6 +83,8 @@ public final class Lexer {
         int start = current - 1;
         while (Character.isDigit(peek())) advance();
         boolean decimal = false;
+        // Solo considera decimal el punto seguido de otro dígito, evitando consumir el punto
+        // de otras construcciones como una llamada o un nombre calificado.
         if (peek() == '.' && Character.isDigit(peekNext())) {
             decimal = true;
             advance();
@@ -104,6 +113,8 @@ public final class Lexer {
             char c = advance();
             value.append(c);
             if (c == '"') { closed = true; break; }
+            // Tras '\\' se consume y valida el escape como una unidad para no confundir
+            // una comilla escapada con el cierre real de la cadena.
             if (c == '\\') {
                 if (isAtEnd() || peek() == '\n') break;
                 char escaped = advance();
@@ -137,6 +148,8 @@ public final class Lexer {
 
     private void scanOperator(char first, int tokenLine, int tokenColumn) {
         String op = String.valueOf(first);
+        // Combina operadores de dos caracteres (&&, ||, ++, --, ==, !=, <=, >=).
+        // '&' y '|' aislados son inválidos en el subconjunto implementado.
         if (first == '&' || first == '|') {
             if (match(first)) op += first;
             else {
@@ -161,6 +174,7 @@ public final class Lexer {
     private char peekNext() { return current + 1 >= source.length() ? '\0' : source.charAt(current + 1); }
 
     private char advance() {
+        // Centralizar el avance mantiene sincronizadas la posición del texto y las coordenadas.
         char c = source.charAt(current++);
         if (c == '\n') { line++; column = 1; }
         else column++;
@@ -178,6 +192,7 @@ public final class Lexer {
     }
 
     private void report(int errorLine, int errorColumn, String description, String suggestion) {
+        // Todos los errores creados por esta clase pertenecen a la categoría léxica.
         diagnostics.add(new Diagnostic(Category.LEXICO, errorLine, Math.max(1, errorColumn),
                 description, suggestion));
     }
