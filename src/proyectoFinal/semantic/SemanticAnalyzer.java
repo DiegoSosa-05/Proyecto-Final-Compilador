@@ -67,6 +67,9 @@ public final class SemanticAnalyzer {
             case "Assignment": analyzeAssignment(node); break;
             case "If": analyzeIf(node); break;
             case "While": analyzeWhile(node); break;
+            case "For": analyzeFor(node); break;
+            case "ArrayAssignment": analyzeArrayAssignment(node); break;
+            case "Increment": analyzeIncrement(node); break;
             case "Block": visitBlock(node, "bloque" + nextScopeId++); break;
             case "Print":
                 if (!node.getChildren().isEmpty()) evaluate(node.getChildren().get(0));
@@ -153,6 +156,70 @@ public final class SemanticAnalyzer {
         visitBlock(node.getChildren().get(1), "while" + nextScopeId++);
     }
 
+    /** El inicializador del for vive en un ámbito que termina al salir del ciclo. */
+    private void analyzeFor(AstNode node) {
+        if (node.getChildren().size() < 4) return;
+        Scope parent = currentScope();
+        scopes.add(new Scope(parent == null ? "for" : parent.name + "/for", parent));
+        AstNode initializer = node.getChildren().get(0);
+        if (!"Empty".equals(initializer.getKind())) analyzeStatement(initializer);
+        AstNode condition = node.getChildren().get(1);
+        if (!"Empty".equals(condition.getKind())) {
+            Value value = evaluate(condition);
+            requireBoolean(value, condition, "La condición de for debe ser boolean.");
+        }
+        visitBlock(node.getChildren().get(3), "for-body" + nextScopeId++);
+        AstNode update = node.getChildren().get(2);
+        if (!"Empty".equals(update.getKind())) analyzeStatement(update);
+        scopes.remove(scopes.size() - 1);
+    }
+
+    private void analyzeArrayAssignment(AstNode node) {
+        if (node.getChildren().size() < 2) return;
+        SymbolEntry array = resolve(node.getValue());
+        Value index = evaluate(node.getChildren().get(0));
+        Value assigned = evaluate(node.getChildren().get(1));
+        if (array == null) {
+            report(node, "El arreglo '" + node.getValue() + "' no está declarado.",
+                    "Declara el arreglo antes de asignarle un elemento.");
+            return;
+        }
+        if (!array.getType().endsWith("[]")) {
+            report(node, "'" + node.getValue() + "' no es un arreglo.",
+                    "Usa una variable declarada con un tipo como int[].");
+            return;
+        }
+        if ("sin inicializar".equals(array.getValue())) {
+            report(node, "El arreglo '" + node.getValue() + "' se usa sin inicializar.",
+                    "Asígnale un arreglo con new antes de guardar elementos.");
+        }
+        if (index.valid && !"int".equals(index.type)) {
+            report(node.getChildren().get(0), "El índice del arreglo debe ser int.", "Usa un número entero como índice.");
+        }
+        String elementType = array.getType().substring(0, array.getType().length() - 2);
+        if (assigned.valid && !isAssignable(elementType, assigned.type)) {
+            report(node, "El valor asignado no coincide con el tipo de elemento " + elementType + ".",
+                    "Asigna un valor compatible con " + elementType + ".");
+        }
+        array.setValue("desconocido");
+    }
+
+    private void analyzeIncrement(AstNode node) {
+        SymbolEntry symbol = resolve(node.getValue());
+        if (symbol == null) {
+            report(node, "La variable '" + node.getValue() + "' no está declarada.",
+                    "Declara la variable antes de incrementarla o decrementarla.");
+        } else if (!isNumeric(symbol.getType())) {
+            report(node, "El incremento requiere una variable numérica.",
+                    "Usa ++ o -- con una variable int, float o double.");
+        } else if ("sin inicializar".equals(symbol.getValue())) {
+            report(node, "La variable '" + node.getValue() + "' se usa sin inicializar.",
+                    "Asigna un valor antes de incrementarla o decrementarla.");
+        } else {
+            symbol.setValue("desconocido");
+        }
+    }
+
     private void analyzeSwitch(AstNode node) {
         if (node.getChildren().isEmpty()) return;
         Value selector = evaluate(node.getChildren().get(0));
@@ -198,12 +265,56 @@ public final class SemanticAnalyzer {
             case "Identifier": return identifier(expression);
             case "ScannerInitializer": return Value.unknown("Scanner");
             case "ScannerRead": return scannerRead(expression);
+            case "ArrayCreation": return evaluateArrayCreation(expression);
+            case "ArrayAccess": return evaluateArrayAccess(expression);
             case "Grouping": return expression.getChildren().isEmpty()
                     ? Value.invalid() : evaluate(expression.getChildren().get(0));
             case "Unary": return evaluateUnary(expression);
             case "Binary": return evaluateBinary(expression);
             default: return Value.invalid();
         }
+    }
+
+    private Value evaluateArrayCreation(AstNode node) {
+        if (!node.getChildren().isEmpty()) {
+            Value size = evaluate(node.getChildren().get(0));
+            if (size.valid && !"int".equals(size.type)) {
+                report(node, "El tamaño del arreglo debe ser int.", "Usa una expresión entera como tamaño.");
+                return Value.invalid();
+            }
+            if (size.known && ((Number) size.value).intValue() < 0) {
+                report(node, "El tamaño del arreglo no puede ser negativo.",
+                        "Usa un tamaño mayor o igual a cero.");
+                return Value.invalid();
+            }
+        }
+        return Value.unknown(node.getValue());
+    }
+
+    private Value evaluateArrayAccess(AstNode node) {
+        SymbolEntry array = resolve(node.getValue());
+        if (array == null) {
+            report(node, "El arreglo '" + node.getValue() + "' no está declarado.",
+                    "Declara el arreglo antes de consultar sus elementos.");
+            return Value.invalid();
+        }
+        if (!array.getType().endsWith("[]")) {
+            report(node, "'" + node.getValue() + "' no es un arreglo.",
+                    "Usa una variable declarada con un tipo como int[].");
+            return Value.invalid();
+        }
+        if ("sin inicializar".equals(array.getValue())) {
+            report(node, "El arreglo '" + node.getValue() + "' se usa sin inicializar.",
+                    "Crea el arreglo antes de acceder a sus elementos.");
+            return Value.invalid();
+        }
+        if (node.getChildren().isEmpty()) return Value.invalid();
+        Value index = evaluate(node.getChildren().get(0));
+        if (index.valid && !"int".equals(index.type)) {
+            report(node.getChildren().get(0), "El índice del arreglo debe ser int.", "Usa un número entero como índice.");
+            return Value.invalid();
+        }
+        return Value.unknown(array.getType().substring(0, array.getType().length() - 2));
     }
 
     private Value scannerRead(AstNode node) {

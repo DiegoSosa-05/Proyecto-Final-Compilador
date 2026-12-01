@@ -116,6 +116,7 @@ public final class Parser {
         if (checkText("{")) return parseBlock();
         if (matchText("if")) return parseIf(previous());
         if (matchText("while")) return parseWhile(previous());
+        if (matchText("for")) return parseFor(previous());
         if (matchText("switch")) return parseSwitch(previous());
         if (matchText("break")) return parseBreak(previous());
         if (isType(peek())) return parseDeclaration();
@@ -180,24 +181,42 @@ public final class Parser {
 
     private AstNode parseDeclaration() {
         Token type = advance();
+        String typeName = type.getLexeme();
+        if (matchText("[")) {
+            consumeText("]", "Se esperaba ']' en el tipo de arreglo.", "Escribe el tipo como int[] o String[].");
+            typeName += "[]";
+        }
         List<AstNode> declarations = new ArrayList<>();
         do {
             Token name = consume(TokenType.IDENTIFIER, "Se esperaba un nombre de variable después del tipo.",
                     "Agrega un identificador después de '" + type.getLexeme() + "'.");
             List<AstNode> initializer = new ArrayList<>();
             if (matchText("=")) {
-                if ("Scanner".equals(type.getLexeme()) && checkText("new")) {
+                if ("Scanner".equals(typeName) && checkText("new")) {
                     initializer.add(parseScannerInitializer());
+                } else if (typeName.endsWith("[]") && checkText("new")) {
+                    initializer.add(parseArrayCreation(typeName.substring(0, typeName.length() - 2)));
                 } else {
                     initializer.add(parseExpression());
                 }
             }
-            declarations.add(new AstNode("Declaration", type.getLexeme() + " " + name.getLexeme(),
+            declarations.add(new AstNode("Declaration", typeName + " " + name.getLexeme(),
                     type.getLine(), type.getColumn(), initializer));
         } while (matchText(","));
         consumeText(";", "Se esperaba ';' al final de la declaración.", "Agrega ';' al final de la declaración.");
         if (declarations.size() == 1) return declarations.get(0);
-        return new AstNode("DeclarationGroup", type.getLexeme(), type.getLine(), type.getColumn(), declarations);
+        return new AstNode("DeclarationGroup", typeName, type.getLine(), type.getColumn(), declarations);
+    }
+
+    private AstNode parseArrayCreation(String elementType) {
+        Token start = consumeText("new", "Se esperaba new para crear el arreglo.",
+                "Usa new tipo[tamaño] para crear un arreglo.");
+        consumeText(elementType, "El tipo del arreglo creado no coincide con la declaración.",
+                "Usa el mismo tipo de elemento en la declaración y en new.");
+        consumeText("[", "Se esperaba '[' antes del tamaño del arreglo.", "Escribe new tipo[tamaño].");
+        AstNode size = parseExpression();
+        consumeText("]", "Se esperaba ']' después del tamaño del arreglo.", "Cierra el tamaño con ']'.");
+        return node("ArrayCreation", elementType + "[]", start, size);
     }
 
     private AstNode parseScannerInitializer() {
@@ -214,6 +233,14 @@ public final class Parser {
 
     private AstNode parseAssignment() {
         Token name = advance();
+        if (matchText("[")) {
+            AstNode index = parseExpression();
+            consumeText("]", "Se esperaba ']' después del índice.", "Cierra el índice del arreglo con ']'.");
+            consumeText("=", "Se esperaba '=' después del índice.", "Asigna con arreglo[índice] = valor.");
+            AstNode value = parseExpression();
+            consumeText(";", "Se esperaba ';' al final de la asignación.", "Agrega ';' al final de la asignación.");
+            return node("ArrayAssignment", name.getLexeme(), name, index, value);
+        }
         consumeText("=", "Se esperaba '=' después del nombre de variable.", "Usa '=' para asignar un valor a la variable.");
         AstNode value = checkText("new") ? parseScannerInitializer() : parseExpression();
         consumeText(";", "Se esperaba ';' al final de la asignación.", "Agrega ';' al final de la asignación.");
@@ -262,6 +289,52 @@ public final class Parser {
         return node("While", "while", start, condition, body);
     }
 
+    /** Analiza el for clásico: inicializador; condición; actualización y bloque. */
+    private AstNode parseFor(Token start) {
+        consumeText("(", "Se esperaba '(' después de for.", "Escribe for(inicio; condición; actualización).");
+        AstNode initializer = leaf("Empty", "", start);
+        if (!checkText(";")) {
+            if (isType(peek())) initializer = parseForDeclaration();
+            else initializer = parseForAssignment();
+        }
+        consumeText(";", "Se esperaba ';' después del inicio de for.", "Separa las partes del for con ';'.");
+        AstNode condition = checkText(";") ? leaf("Empty", "", peek()) : parseExpression();
+        consumeText(";", "Se esperaba ';' después de la condición de for.", "Agrega el segundo ';' del for.");
+        AstNode update = checkText(")") ? leaf("Empty", "", peek()) : parseForUpdate();
+        consumeText(")", "Se esperaba ')' después de for.", "Cierra los encabezados del for con ')'.");
+        AstNode body = parseBlock();
+        return node("For", "for", start, initializer, condition, update, body);
+    }
+
+    private AstNode parseForDeclaration() {
+        Token type = advance();
+        Token name = consume(TokenType.IDENTIFIER, "Se esperaba una variable al inicio del for.",
+                "Escribe una variable después del tipo.");
+        List<AstNode> initializer = new ArrayList<>();
+        if (matchText("=")) initializer.add(parseExpression());
+        return new AstNode("Declaration", type.getLexeme() + " " + name.getLexeme(),
+                type.getLine(), type.getColumn(), initializer);
+    }
+
+    private AstNode parseForAssignment() {
+        Token name = consume(TokenType.IDENTIFIER, "Se esperaba una asignación al inicio del for.",
+                "Usa una variable existente o declara una variable de control.");
+        consumeText("=", "Se esperaba '=' en el inicio del for.", "Asigna el valor inicial con '='.");
+        return node("Assignment", name.getLexeme(), name, parseExpression());
+    }
+
+    private AstNode parseForUpdate() {
+        Token name = consume(TokenType.IDENTIFIER, "Se esperaba una variable de actualización en for.",
+                "Usa variable++, variable-- o una asignación.");
+        if (matchOperator("++", "--")) {
+            Token operator = previous();
+            return node("Increment", name.getLexeme(), name, leaf("Operator", operator.getLexeme(), operator));
+        }
+        consumeText("=", "Se esperaba '++', '--' o '=' en la actualización de for.",
+                "Actualiza la variable de control.");
+        return node("Assignment", name.getLexeme(), name, parseExpression());
+    }
+
     private AstNode parseExpression() { return parseOr(); }
     private AstNode parseOr() { return parseBinary(this::parseAnd, "||"); }
     private AstNode parseAnd() { return parseBinary(this::parseEquality, "&&"); }
@@ -297,6 +370,11 @@ public final class Parser {
         }
         if (match(TokenType.IDENTIFIER)) {
             Token identifier = previous();
+            if (matchText("[")) {
+                AstNode index = parseExpression();
+                consumeText("]", "Se esperaba ']' después del índice.", "Cierra el índice del arreglo con ']'.");
+                return node("ArrayAccess", identifier.getLexeme(), identifier, index);
+            }
             if (matchText(".")) {
                 Token member = consume(TokenType.IDENTIFIER, "Se esperaba un método de Scanner después de '.'.",
                         "Usa nextInt(), nextDouble(), nextLine(), next() o nextBoolean().");

@@ -144,6 +144,8 @@ public final class Lexer {
                         "Usa " + first + first + " para formar el operador lógico.");
                 return;
             }
+        } else if ((first == '+' || first == '-') && match(first)) {
+            op += first;
         } else if ((first == '=' || first == '!' || first == '<' || first == '>') && match('=')) {
             op += '=';
         }

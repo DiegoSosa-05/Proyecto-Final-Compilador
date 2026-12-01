@@ -32,6 +32,6 @@ public final class ExpressionTreeFormatter {
     private static boolean isExpression(AstNode node) {
         return "Binary".equals(node.getKind()) || "Unary".equals(node.getKind())
                 || "Literal".equals(node.getKind()) || "Identifier".equals(node.getKind())
-                || "Grouping".equals(node.getKind());
+                || "Grouping".equals(node.getKind()) || "ArrayAccess".equals(node.getKind());
     }
 }

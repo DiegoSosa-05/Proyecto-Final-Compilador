@@ -1,18 +1,23 @@
-## Getting Started
+# Compilador educativo
 
-Welcome to the VS Code Java world. Here is a guideline to help you get started to write Java code in Visual Studio Code.
+El compilador analiza un subconjunto de Java mediante lexer, parser descendente recursivo y analizador semántico implementados en el proyecto. `javac` se usa únicamente para compilar el propio programa.
 
-## Folder Structure
+## Organización
 
-The workspace contains two folders by default, where:
+- `lexer`: tokens y análisis léxico con ubicación de línea y columna.
+- `parser`: gramática, parser y árboles de derivación/sintaxis.
+- `semantic`: tipos, ámbitos, tabla de símbolos, direcciones simuladas y árboles de expresiones.
+- `model`: diagnósticos y resultados compartidos.
+- `app` y `ui`: coordinación e interfaz Swing.
 
-- `src`: the folder to maintain sources
-- `lib`: the folder to maintain dependencies
+## Sintaxis cubierta
 
-Meanwhile, the compiled output files will be generated in the `bin` folder by default.
+El lenguaje reconocido incluye una clase con `main`, `package` e `import`, tipos `int`, `double`, `float`, `boolean`, `String` y `Scanner`; declaraciones simples y múltiples; asignación; `print`/`println`; `if/else`; `while`; `for` clásico; `switch/case/default/break`; expresiones con precedencia; y arreglos unidimensionales.
 
-> If you want to customize the folder structure, open `.vscode/settings.json` and update the related settings there.
+El `for` acepta inicialización por declaración o asignación, condición booleana opcional y actualización por asignación, `++` o `--`. Los arreglos aceptan declaraciones como `int[] datos`, creación con `new int[tamaño]`, lectura con `datos[indice]` y asignación con `datos[indice] = valor`. Se comprueba que el índice sea `int` y que el valor sea compatible con el tipo de elemento.
 
-## Dependency Management
+No se implementan arreglos multidimensionales, inicializadores literales como `{1, 2}`, llamadas arbitrarias ni comprobación estática de límites del arreglo. Es un subconjunto educativo, no un reemplazo de `javac`.
 
-The `JAVA PROJECTS` view allows you to manage your dependencies. More details can be found [here](https://github.com/microsoft/vscode-java-dependency#manage-dependencies).
+## Ejecución
+
+Compila los fuentes a `bin` y ejecuta `java -cp bin proyectoFinal.app.Main` desde la carpeta del proyecto. La interfaz permite analizar el código y consultar tokens, diagnósticos con línea/columna/sugerencia, árboles y tablas.
