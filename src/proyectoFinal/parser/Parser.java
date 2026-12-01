@@ -81,16 +81,29 @@ public final class Parser {
 
     private AstNode parseMainMethod() {
         Token start = peek();
-        consumeText("public", "Se esperaba 'public' en el método principal.", "Declara el punto de entrada como 'public static void main'.");
-        consumeText("static", "Se esperaba 'static' en el método principal.", "Agrega 'static' después de 'public'.");
-        consumeText("void", "Se esperaba 'void' en el método principal.", "Usa 'void' como tipo de retorno de main.");
-        consumeText("main", "Se esperaba el método 'main'.", "Escribe 'main' como nombre del método principal.");
-        consumeText("(", "Se esperaba '(' después de main.", "Agrega '(' antes de los parámetros de main.");
-        consumeText("String", "Se esperaba el tipo String del parámetro de main.", "Usa 'String[] nombre' como parámetro de main.");
-        consumeText("[", "Se esperaba '[' en el parámetro String[].", "Agrega '[]' después de String.");
-        consumeText("]", "Se esperaba ']' en el parámetro String[].", "Cierra los corchetes del arreglo String[].");
-        consume(TokenType.IDENTIFIER, "Se esperaba el nombre del parámetro de main.", "Agrega un identificador después de String[].");
-        consumeText(")", "Se esperaba ')' después del parámetro de main.", "Agrega ')' para cerrar los parámetros.");
+        // La firma se valida con recuperación: se reporta lo que falta, pero se sigue
+        // leyendo hasta el cuerpo para que el semántico también pueda revisarlo.
+        expectSignature("public", "Se esperaba 'public' en el método principal.",
+                "Declara el punto de entrada como 'public static void main'.");
+        expectSignature("static", "Se esperaba 'static' en el método principal.",
+                "Agrega 'static' después de 'public'.");
+        expectSignature("void", "Se esperaba 'void' en el método principal.",
+                "Usa 'void' como tipo de retorno de main.");
+        expectSignature("main", "Se esperaba el método 'main'.",
+                "Escribe 'main' como nombre del método principal.");
+        expectSignature("(", "Se esperaba '(' después de main.",
+                "Agrega '(' antes de los parámetros de main.");
+        expectSignature("String", "Se esperaba el tipo String del parámetro de main.",
+                "Usa 'String[] nombre' como parámetro de main.");
+        expectSignature("[", "Se esperaba '[' en el parámetro String[].",
+                "Agrega '[]' después de String.");
+        expectSignature("]", "Se esperaba ']' en el parámetro String[].",
+                "Cierra los corchetes del arreglo String[].");
+        if (check(TokenType.IDENTIFIER)) advance();
+        else report(peek(), "Se esperaba el nombre del parámetro de main.",
+                "Agrega un identificador después de String[].");
+        expectSignature(")", "Se esperaba ')' después del parámetro de main.",
+                "Agrega ')' para cerrar los parámetros.");
         AstNode body = parseBlock();
         return node("MainMethod", "main", start, body);
     }
@@ -450,6 +463,12 @@ public final class Parser {
         if (checkText(text)) return advance();
         report(peek(), description, suggestion);
         throw new ParseFailure();
+    }
+
+    /** Valida un token de la firma sin abortar: permite seguir analizando el cuerpo de main. */
+    private void expectSignature(String text, String description, String suggestion) {
+        if (matchText(text)) return;
+        report(peek(), description, suggestion);
     }
 
     private Token consume(TokenType type, String description, String suggestion) {
