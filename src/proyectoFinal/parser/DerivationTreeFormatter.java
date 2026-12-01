@@ -79,6 +79,9 @@ public final class DerivationTreeFormatter {
     private static Node sentencia(AstNode statement) {
         switch (statement.getKind()) {
             case "Declaration": return declaracion(statement);
+            case "DeclarationGroup": return declaracionGrupo(statement);
+            case "Switch": return switchTree(statement);
+            case "Break": return new Node("break");
             case "Assignment": return asignacion(statement);
             case "Print": return impresion(statement);
             case "If": return condicional(statement);
@@ -103,6 +106,25 @@ public final class DerivationTreeFormatter {
         return node;
     }
 
+    private static Node declaracionGrupo(AstNode group) {
+        Node node = new Node("declaracion");
+        Node type = new Node("tipo");
+        type.add(terminal(group.getValue()));
+        node.add(type);
+        for (int i = 0; i < group.getChildren().size(); i++) {
+            if (i > 0) node.add(terminal(","));
+            AstNode declaration = group.getChildren().get(i);
+            String[] parts = declaration.getValue().split(" ", 2);
+            node.add(terminal("IDENTIFICADOR", parts.length > 1 ? parts[1] : ""));
+            if (!declaration.getChildren().isEmpty()) {
+                node.add(terminal("="));
+                node.add(expresion(declaration.getChildren().get(0)));
+            }
+        }
+        node.add(terminal(";"));
+        return node;
+    }
+
     private static Node asignacion(AstNode assignment) {
         Node node = new Node("asignacion");
         node.add(terminal("IDENTIFICADOR", assignment.getValue()));
@@ -114,12 +136,39 @@ public final class DerivationTreeFormatter {
 
     private static Node impresion(AstNode print) {
         Node node = new Node("impresion");
-        for (String token : new String[] { "System", ".", "out", ".", "println", "(" }) {
+        for (String token : new String[] { "System", ".", "out", ".", print.getValue(), "(" }) {
             node.add(terminal(token));
         }
         if (!print.getChildren().isEmpty()) node.add(expresion(print.getChildren().get(0)));
         node.add(terminal(")"));
         node.add(terminal(";"));
+        return node;
+    }
+
+    private static Node switchTree(AstNode switchNode) {
+        Node node = new Node("switch");
+        node.add(terminal("switch"));
+        node.add(terminal("("));
+        if (!switchNode.getChildren().isEmpty()) node.add(expresion(switchNode.getChildren().get(0)));
+        node.add(terminal(")"));
+        node.add(terminal("{"));
+        for (int i = 1; i < switchNode.getChildren().size(); i++) {
+            AstNode caseNode = switchNode.getChildren().get(i);
+            Node branch = new Node("case");
+            if ("default".equals(caseNode.getValue())) {
+                branch.add(terminal("default"));
+            } else {
+                branch.add(terminal("case"));
+                if (!caseNode.getChildren().isEmpty()) branch.add(expresion(caseNode.getChildren().get(0)));
+            }
+            branch.add(terminal(":"));
+            int firstBody = "default".equals(caseNode.getValue()) ? 0 : 1;
+            for (int j = firstBody; j < caseNode.getChildren().size(); j++) {
+                branch.add(sentencia(caseNode.getChildren().get(j)));
+            }
+            node.add(branch);
+        }
+        node.add(terminal("}"));
         return node;
     }
 

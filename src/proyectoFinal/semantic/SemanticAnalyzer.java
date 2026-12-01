@@ -17,9 +17,19 @@ public final class SemanticAnalyzer {
     private final List<Scope> scopes = new ArrayList<>();
     private int nextAddress = 1000;
     private int nextScopeId = 1;
+    private boolean scannerImported;
 
     public SemanticResult analyze(AstNode root) {
-        if (root != null) visit(root);
+        if (root != null) {
+            for (AstNode child : root.getChildren()) {
+                if ("Import".equals(child.getKind())
+                        && ("java.util.Scanner".equals(child.getValue())
+                        || "java.util.*".equals(child.getValue()))) {
+                    scannerImported = true;
+                }
+            }
+            visit(root);
+        }
         return new SemanticResult(symbols, diagnostics);
     }
 
@@ -49,6 +59,11 @@ public final class SemanticAnalyzer {
     private void analyzeStatement(AstNode node) {
         switch (node.getKind()) {
             case "Declaration": analyzeDeclaration(node); break;
+            case "Switch": analyzeSwitch(node); break;
+            case "Break": break;
+            case "DeclarationGroup":
+                for (AstNode declaration : node.getChildren()) analyzeDeclaration(declaration);
+                break;
             case "Assignment": analyzeAssignment(node); break;
             case "If": analyzeIf(node); break;
             case "While": analyzeWhile(node); break;
@@ -67,6 +82,10 @@ public final class SemanticAnalyzer {
         String name = parts.length > 1 ? parts[1] : "";
         Scope scope = currentScope();
         if (scope == null) return;
+        if ("Scanner".equals(type) && !scannerImported) {
+            report(declaration, "Scanner no está importado.",
+                    "Agrega import java.util.Scanner; antes de la clase.");
+        }
         if (scope.variables.containsKey(name)) {
             report(declaration, "La variable '" + name + "' ya fue declarada en este ámbito.",
                     "Cambia el nombre o elimina la declaración duplicada.");
@@ -134,15 +153,84 @@ public final class SemanticAnalyzer {
         visitBlock(node.getChildren().get(1), "while" + nextScopeId++);
     }
 
+    private void analyzeSwitch(AstNode node) {
+        if (node.getChildren().isEmpty()) return;
+        Value selector = evaluate(node.getChildren().get(0));
+        if (selector.valid && !"int".equals(selector.type) && !"String".equals(selector.type)) {
+            report(node, "switch requiere un selector int o String en esta versión.",
+                    "Usa una variable int o String como selector.");
+        }
+        Scope parent = currentScope();
+        Scope switchScope = new Scope(parent == null ? "switch" : parent.name + "/switch", parent);
+        scopes.add(switchScope);
+        java.util.Set<String> labels = new java.util.HashSet<>();
+        for (int i = 1; i < node.getChildren().size(); i++) {
+            AstNode caseNode = node.getChildren().get(i);
+            int firstBody = 0;
+            if ("case".equals(caseNode.getValue())) {
+                if (caseNode.getChildren().isEmpty()) continue;
+                Value label = evaluate(caseNode.getChildren().get(0));
+                firstBody = 1;
+                if (!label.valid || !label.known) {
+                    report(caseNode, "El valor de case debe ser constante.", "Usa un literal constante en case.");
+                } else if (selector.valid && !selector.type.equals(label.type)) {
+                    report(caseNode, "El tipo de case no coincide con el selector de switch.",
+                            "Usa valores case del mismo tipo que el selector.");
+                }
+                String key = label.type + ":" + String.valueOf(label.value);
+                if (label.known && !labels.add(key)) {
+                    report(caseNode, "El valor de case está duplicado.", "Usa un valor case distinto.");
+                }
+            } else if (!labels.add("default")) {
+                report(caseNode, "Un switch no puede tener más de una etiqueta default.",
+                        "Deja una sola etiqueta default.");
+            }
+            for (int j = firstBody; j < caseNode.getChildren().size(); j++) {
+                analyzeStatement(caseNode.getChildren().get(j));
+            }
+        }
+        scopes.remove(scopes.size() - 1);
+    }
+
     private Value evaluate(AstNode expression) {
         switch (expression.getKind()) {
             case "Literal": return literal(expression);
             case "Identifier": return identifier(expression);
+            case "ScannerInitializer": return Value.unknown("Scanner");
+            case "ScannerRead": return scannerRead(expression);
             case "Grouping": return expression.getChildren().isEmpty()
                     ? Value.invalid() : evaluate(expression.getChildren().get(0));
             case "Unary": return evaluateUnary(expression);
             case "Binary": return evaluateBinary(expression);
             default: return Value.invalid();
+        }
+    }
+
+    private Value scannerRead(AstNode node) {
+        int separator = node.getValue().indexOf('.');
+        String name = separator < 0 ? node.getValue() : node.getValue().substring(0, separator);
+        String method = separator < 0 ? "" : node.getValue().substring(separator + 1);
+        SymbolEntry scanner = resolve(name);
+        if (scanner == null) {
+            report(node, "El Scanner '" + name + "' no está declarado.",
+                    "Declara e inicializa Scanner antes de leer datos.");
+            return Value.invalid();
+        }
+        if (!"Scanner".equals(scanner.getType())) {
+            report(node, "'" + name + "' no es una variable Scanner.",
+                    "Usa una variable de tipo Scanner para llamar next...().");
+            return Value.invalid();
+        }
+        switch (method) {
+            case "nextInt": return Value.unknown("int");
+            case "nextDouble": return Value.unknown("double");
+            case "nextLine":
+            case "next": return Value.unknown("String");
+            case "nextBoolean": return Value.unknown("boolean");
+            default:
+                report(node, "Método Scanner no reconocido: '" + method + "'.",
+                        "Usa nextInt(), nextDouble(), nextLine(), next() o nextBoolean().");
+                return Value.invalid();
         }
     }
 
